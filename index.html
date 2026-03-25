@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Passagens</title>
+
+<style>
+body{
+font-family:system-ui;
+margin:0;
+background:#f2f4f8;
+display:flex;
+justify-content:center;
+}
+.app{
+width:420px;
+padding:15px;
+}
+
+.topo{
+position:sticky;
+top:0;
+background:#f2f4f8;
+z-index:10;
+padding-bottom:10px;
+}
+
+.header{
+display:flex;
+justify-content:space-between;
+align-items:center;
+font-size:24px;
+font-weight:600;
+margin-bottom:10px;
+}
+.undo{
+background:white;
+padding:6px 12px;
+border-radius:8px;
+cursor:pointer;
+}
+.display{
+background:white;
+padding:12px;
+border-radius:10px;
+font-size:28px;
+text-align:right;
+margin-bottom:10px;
+}
+.history{
+display:flex;
+gap:6px;
+overflow-x:auto;
+margin-bottom:10px;
+}
+.history span{
+background:#dcdcdc;
+padding:5px 8px;
+border-radius:8px;
+font-size:12px;
+}
+.last{
+font-size:16px;
+font-weight:700;
+background:#cfcfcf;
+}
+
+.manual{
+display:flex;
+gap:8px;
+margin-bottom:10px;
+}
+.manual input{
+flex:1;
+padding:10px;
+border-radius:8px;
+border:1px solid #ccc;
+text-align:right;
+}
+.manual button{
+background:#2f6fed;
+color:white;
+border:none;
+padding:10px;
+border-radius:8px;
+cursor:pointer;
+}
+
+.grid{
+display:grid;
+grid-template-columns:1fr 1fr;
+gap:10px;
+margin-bottom:10px;
+}
+.card{
+background:white;
+border-radius:10px;
+padding:10px;
+text-align:center;
+cursor:pointer;
+}
+
+.titulo{
+font-weight:700;
+margin:10px 0 5px;
+}
+
+.controls{
+margin-top:15px;
+display:grid;
+grid-template-columns:1fr 1fr;
+gap:10px;
+}
+.btn{
+padding:12px;
+border-radius:10px;
+text-align:center;
+color:white;
+font-weight:600;
+cursor:pointer;
+}
+.limpar{background:#e53935;}
+.salvar{background:#2f6fed;}
+
+.taloes{
+margin-top:20px;
+background:white;
+padding:10px;
+border-radius:10px;
+}
+
+.talao{
+display:flex;
+align-items:center;
+justify-content:space-between;
+padding:6px 0;
+border-bottom:1px solid #eee;
+}
+
+.left{
+display:flex;
+align-items:center;
+gap:8px;
+}
+
+.lixeira{
+cursor:pointer;
+color:red;
+font-weight:bold;
+}
+
+.total-selecionados{
+margin-top:10px;
+font-weight:700;
+}
+
+.paleta{
+position:fixed;
+top:50%;
+left:50%;
+transform:translate(-50%,-50%);
+background:white;
+padding:15px;
+border-radius:12px;
+display:none;
+flex-wrap:wrap;
+gap:8px;
+width:220px;
+box-shadow:0 10px 25px rgba(0,0,0,0.3);
+}
+
+.cor{
+width:30px;
+height:30px;
+border-radius:6px;
+cursor:pointer;
+}
+</style>
+</head>
+
+<body>
+
+<div class="app">
+
+<div class="topo">
+<div class="header">
+Passagens
+<div class="undo" onclick="undo()">↶</div>
+</div>
+
+<div class="display" id="total">R$ 0,00</div>
+<div class="history" id="history"></div>
+
+<div class="manual">
+<input id="manualInput" inputmode="numeric" placeholder="0,00">
+<button onclick="addManual()">+</button>
+</div>
+</div>
+
+<div class="titulo">Valores</div>
+<div class="grid" id="gridNormal"></div>
+
+<div class="titulo">VT</div>
+<div class="grid" id="gridVT"></div>
+
+<div class="controls">
+<div class="btn limpar" onclick="clearAll()">Limpar</div>
+<div class="btn salvar" onclick="saveTotal()">Salvar</div>
+</div>
+
+<div class="taloes" id="taloes"></div>
+<div class="total-selecionados" id="totalSelecionados"></div>
+
+</div>
+
+<div class="paleta" id="paleta"></div>
+
+<script>
+
+/* ===== SALVAR / CARREGAR ===== */
+function salvar(){
+localStorage.setItem("app_passagens", JSON.stringify({
+total, history, allHistory, talaoes, normal, vt
+}))
+}
+
+function carregar(){
+let data = JSON.parse(localStorage.getItem("app_passagens"))
+if(!data) return
+
+total = data.total || 0
+history = data.history || []
+allHistory = data.allHistory || []
+talaoes = data.talaoes || []
+normal = data.normal || normal
+vt = data.vt || vt
+}
+
+/* ===== VARIÁVEIS ===== */
+let total=0
+let history=[]
+let allHistory=[]
+let talaoes=[]
+
+let isLong=false
+let blocoAtual=null
+let tipoAtual=null
+
+let cores=[
+"#ffffff","#ff0000","#00ff00","#0000ff","#ffff00",
+"#ff00ff","#00ffff","#ff8800","#00ff88","#8800ff",
+"#222222","#ff4444","#44ff44","#4444ff","#ffaa00"
+]
+
+let normal=[2.50,3.00,3.25,4.00,4.25,4.50,5.00,5.25,5.50,6.50,7.00,7.50,8.50,9.50,10.50,14.00]
+.map(v=>({v,cor:"#fff"}))
+
+let vt=[
+{label:"VT Q",v:4.85,cor:"#fff"},
+{label:"VT CX",v:7.65,cor:"#fff"},
+{label:"VT CT",v:9.00,cor:"#fff"},
+{label:"VT B",v:13.65,cor:"#fff"}
+]
+
+/* ===== FUNÇÕES ===== */
+
+function format(v){
+return v.toFixed(2).replace(".",",")
+}
+
+function update(){
+document.getElementById("total").innerText="R$ "+format(total)
+
+let box=document.getElementById("history")
+box.innerHTML=""
+history.forEach((v,i)=>{
+let span=document.createElement("span")
+span.innerText=format(v)
+if(i===0) span.classList.add("last")
+box.appendChild(span)
+})
+
+salvar()
+}
+
+function add(v){
+if(isLong){isLong=false;return}
+total+=v
+allHistory.unshift(v)
+history=allHistory.slice(0,5)
+update()
+}
+
+function segurar(el,callback){
+let t
+el.addEventListener("touchstart",()=>{
+isLong=false
+t=setTimeout(()=>{isLong=true;callback()},500)
+})
+el.addEventListener("touchend",()=>clearTimeout(t))
+el.addEventListener("mousedown",()=>{
+isLong=false
+t=setTimeout(()=>{isLong=true;callback()},500)
+})
+el.addEventListener("mouseup",()=>clearTimeout(t))
+}
+
+function mostrarPaleta(){
+let p=document.getElementById("paleta")
+p.innerHTML=""
+p.style.display="flex"
+
+cores.forEach(c=>{
+let d=document.createElement("div")
+d.className="cor"
+d.style.background=c
+d.onclick=()=>{
+if(tipoAtual==="normal") normal[blocoAtual].cor=c
+if(tipoAtual==="vt") vt[blocoAtual].cor=c
+p.style.display="none"
+render()
+salvar()
+}
+p.appendChild(d)
+})
+}
+
+let input=document.getElementById("manualInput")
+
+input.addEventListener("input", ()=>{
+let v=input.value.replace(/\D/g,"")
+if(v==="") return input.value=""
+v=(parseInt(v)/100).toFixed(2)
+input.value=v.replace(".",",")
+})
+
+function addManual(){
+let v=parseFloat(input.value.replace(",", "."))
+if(isNaN(v)||v<=0)return
+add(v)
+input.value=""
+}
+
+function undo(){
+if(allHistory.length===0)return
+let last=allHistory.shift()
+total-=last
+history=allHistory.slice(0,5)
+update()
+}
+
+function clearAll(){
+total=0
+allHistory=[]
+history=[]
+update()
+}
+
+function saveTotal(){
+if(total<=0)return
+talaoes.push({valor:total, selecionado:false})
+renderTaloes()
+clearAll()
+salvar()
+}
+
+function renderTaloes(){
+let box=document.getElementById("taloes")
+box.innerHTML=""
+
+talaoes.forEach((t,i)=>{
+let div=document.createElement("div")
+div.className="talao"
+
+div.innerHTML=`
+<div class="left">
+<input type="checkbox" ${t.selecionado?"checked":""} onchange="toggleSelect(${i})">
+<span>Talão ${i+1} — R$ ${format(t.valor)}</span>
+</div>
+<div class="lixeira" onclick="remover(${i})">🗑</div>
+`
+
+box.appendChild(div)
+})
+
+atualizarSelecionados()
+}
+
+function toggleSelect(i){
+talaoes[i].selecionado=!talaoes[i].selecionado
+atualizarSelecionados()
+salvar()
+}
+
+function remover(i){
+talaoes.splice(i,1)
+renderTaloes()
+salvar()
+}
+
+function atualizarSelecionados(){
+let totalSel = talaoes
+.filter(t=>t.selecionado)
+.reduce((a,b)=>a+b.valor,0)
+
+document.getElementById("totalSelecionados").innerText =
+"Selecionados: R$ "+format(totalSel)
+}
+
+function render(){
+let g1=document.getElementById("gridNormal")
+let g2=document.getElementById("gridVT")
+
+g1.innerHTML=""
+g2.innerHTML=""
+
+normal.forEach((b,i)=>{
+let card=document.createElement("div")
+card.className="card"
+card.style.background=b.cor
+card.innerText="R$ "+format(b.v)
+
+segurar(card,()=>{
+blocoAtual=i
+tipoAtual="normal"
+mostrarPaleta()
+})
+
+card.onclick=()=>add(b.v)
+g1.appendChild(card)
+})
+
+vt.forEach((b,i)=>{
+let card=document.createElement("div")
+card.className="card"
+card.style.background=b.cor
+card.innerHTML=b.label+"<div>R$ "+format(b.v)+"</div>"
+
+segurar(card,()=>{
+blocoAtual=i
+tipoAtual="vt"
+mostrarPaleta()
+})
+
+card.onclick=()=>add(b.v)
+g2.appendChild(card)
+})
+}
+
+/* ===== INICIAR ===== */
+carregar()
+render()
+renderTaloes()
+update()
+
+</script>
+
+</body>
+</html>
